@@ -64,7 +64,7 @@ Resources:
           if [[ "$name" == pending ]]; then
             printf ':80 {\n handle /health {\n reverse_proxy 127.0.0.1:4173\n }\n respond 404\n}\n' > "$file.next"
           elif [[ "$name" =~ ^[a-z0-9][a-z0-9.-]+\.[a-z]{2,}$ ]]; then
-            printf '%s {\n reverse_proxy 127.0.0.1:4173\n}\n' "$name" > "$file.next"
+            printf '%s {\n redir /admin /host 302\n redir /admin/ /host 302\n reverse_proxy 127.0.0.1:4173\n}\n' "$name" > "$file.next"
           else exit 1; fi
           cat >> "$file.next" <<'ENTRY'
           http://${PublicIP}:43173 {
@@ -76,6 +76,8 @@ Resources:
                 profile shortlived
               }
             }
+            redir /admin /host 302
+            redir /admin/ /host 302
             reverse_proxy 127.0.0.1:4173
           }
           ENTRY
