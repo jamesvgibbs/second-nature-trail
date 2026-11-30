@@ -162,7 +162,7 @@ const defaultKeys = {
 };
 let keys = { ...defaultKeys, ...prefs.keys };
 const client = globalThis.crypto?.randomUUID?.() || null;
-const soloBase = location.pathname === "/solo" ? "/solo" : "";
+const soloBase = ["/solo", "/play"].includes(location.pathname) ? location.pathname : "";
 const isHost = location.pathname.startsWith("/host"),
   isPresentation = location.pathname.startsWith("/presentation");
 const esc = (s) =>
@@ -392,13 +392,40 @@ function windowCheck() {
   } else n?.remove();
 }
 function landing(error = "") {
-  app.innerHTML = `<div class="landing">${topbar()}<main class="hero"><section class="hero-copy"><div class="pill"><span class="dot"></span> 100 NEIGHBORS · ONE SHARED WORLD</div><h1>The machines<br>lost the plot.<br><span>We’ve got this.</span></h1><p>Pack your cart. Find your people. Bring a neighborhood back to life, one very human decision at a time.</p><form class="join-form"><label for="invite">Your private invitation code</label><div class="row"><input id="invite" name="invite" placeholder="Paste your invitation code" required autocomplete="off"><button class="primary">Set out →</button></div></form>${
+  const eventKey = new URLSearchParams(location.hash.slice(1)).get("event");
+  const entry = eventKey
+    ? '<form class="join-form"><label for="event-name">Your name in the multiplayer event</label><div class="row"><input id="event-name" maxlength="60" required autocomplete="given-name"><button class="primary">Join multiplayer</button></div></form>'
+    : '<button id="play-solo" class="primary">Play solo</button><p class="small entry-note">Untimed. Your progress is saved for this browser.</p><form class="join-form"><label for="invite">Have a player invitation?</label><div class="row"><input id="invite" placeholder="Paste your invitation code" required autocomplete="off"><button>Join game</button></div></form>';
+  app.innerHTML = `<div class="landing">${topbar()}<main class="hero"><section class="hero-copy"><div class="pill"><span class="dot"></span> 100 NEIGHBORS · ONE SHARED WORLD</div><h1>The machines<br>lost the plot.<br><span>We’ve got this.</span></h1><p>Pack your cart. Find your people. Bring a neighborhood back to life, one very human decision at a time.</p>${entry}${
     error ? `<p class="error">${esc(error)}</p>` : ""
   }<p class="small entry-note">Laptop or desktop · Keyboard or mouse · No install</p></section><section class="hero-art"><canvas id="hero-map" width="1200" height="800" aria-label="An arrival scene with a supply cart, neighbors and a neighborhood noticeboard"></canvas><div class="art-caption">EST. BEFORE THE ROBOTS GOT IDEAS &nbsp; / &nbsp; BRAGGING SQUARE</div></section></main><footer class="landing-bottom"><div><strong>08 chapters</strong><p>A fresh district. A different kind of trouble.</p></div><div><strong>15 ways to shine</strong><p>Find your edge. Help a neighbor find theirs.</p></div><div><strong>01 neighborhood</strong><p>Every repair makes this place a little more human.</p></div></footer></div>`;
   drawEventScene($("#hero-map").getContext("2d"), {}, { mode: "arrival" });
-  $(".join-form").onsubmit = (e) => {
+  const soloButton = $("#play-solo");
+  if (soloButton) soloButton.onclick = async () => {
+    soloButton.disabled = true;
+    try {
+      const response = await fetch("/api/solo/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const result = await response.json();
+      if (!response.ok) throw Error(result.error);
+      location.assign("/play");
+    } catch (error) { landing(error.message); }
+  };
+  $(".join-form").onsubmit = async (e) => {
     e.preventDefault();
-    join($("#invite").value);
+    if (!eventKey) {
+      if (soloBase) location.assign("/?invite=" + encodeURIComponent($("#invite").value));
+      else await join($("#invite").value);
+      return;
+    }
+    const name = $("#event-name").value.trim();
+    if (!name) return;
+    e.target.querySelector("button").disabled = true;
+    try {
+      const device = localStorage.getItem("trail-event-device") || crypto.randomUUID();
+      localStorage.setItem("trail-event-device", device);
+      const enrolled = await api("/api/event/enroll", { eventKey, name, device });
+      await join(enrolled.token);
+    } catch (error) { landing(error.message); }
   };
 }
 async function join(token, takeover = false) {

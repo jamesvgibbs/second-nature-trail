@@ -24,6 +24,12 @@ Open the printed invitation, finish setup/practice, then press Enter in that ter
 npm test
 ```
 
+## Joining from the homepage
+
+Choose **Play solo** for an untimed game saved for this browser. Browser cookies identify the save. Public solo players use separate worlds and do not occupy multiplayer seats. Guest saves expire after 90 days of inactivity.
+
+For calendar-based multiplayer enrollment, set `EVENT_JOIN_HASH` to the SHA-256 hex digest of a randomly generated 32-byte event code. Put `https://your-game-host/#event=CODE` in the private calendar event. While the roster is open (draft or lobby), each attendee enters a display name to claim a separate player. Reopening the event link in the same browser reuses that player. Anyone with the event link can enroll until the roster fills or the host starts the game. Organizers can also issue individual invitations using the roster tool.
+
 ## Event setup
 
 Set `HOST_TOKENS` to two comma-separated independent random credentials of at least 32 characters. Set `PRESENTATION_TOKEN` to a separate random read-only credential of at least 32 characters. Store them in your hosting secret manager. Each authenticates a separately audited operator. Employee invitations never grant operator access. These operator tokens are an interim mechanism pending the organization's chosen sign-in provider.

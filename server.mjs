@@ -1,6 +1,6 @@
 import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
-import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
+import { randomBytes, createHash, createHmac, timingSafeEqual } from "node:crypto";
 import {
   readFileSync,
   mkdirSync,
@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve, extname } from "node:path";
+import { guestTrails } from "./guest-trails.mjs";
 import { Engine } from "./engine.mjs";
 import { createCommandCheckpoint } from "./command-checkpoint.mjs";
 
@@ -24,6 +25,8 @@ export function createGameServer({
   demo = process.env.DEMO === "1",
   presentationToken = process.env.PRESENTATION_TOKEN,
   solo = false,
+  initialSave, saveGuest,
+  eventJoinHash = process.env.EVENT_JOIN_HASH,
   secure = process.env.COOKIE_SECURE === "1",
 } = {}) {
   if (!hostTokens?.length) {
@@ -89,13 +92,15 @@ export function createGameServer({
       "CREATE TABLE IF NOT EXISTS setup_cursors(player TEXT PRIMARY KEY, client TEXT NOT NULL, sequence INTEGER NOT NULL)",
     );
     const saved = db.prepare("SELECT state FROM game WHERE id=1").get();
-    const engine = new Engine(saved ? { state: JSON.parse(saved.state) } : {});
-    const persist = (serialized = JSON.stringify(engine.state)) =>
+    const engine = new Engine(saved || initialSave ? { state: JSON.parse(saved?.state || initialSave) } : {});
+    const persist = (serialized = JSON.stringify(engine.state)) => {
       db
         .prepare(
           "INSERT INTO game VALUES(1,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state",
         )
         .run(serialized);
+      saveGuest?.(serialized);
+    };
     engine.solo = solo;
     if (saved) persist();
     const mutate = (fn) => {
@@ -271,6 +276,10 @@ export function createGameServer({
         if (!flushTimer) flushTimer = setTimeout(flush, 8);
       });
 
+    const guests = solo ? null : guestTrails(db, (initialSave, saveGuest) => createGameServer({
+      dbPath: ":memory:", solo: true, initialSave, saveGuest, demo: false, secure,
+      hostTokens: [token(), token()], presentationToken: token(),
+    }), secure);
     let soloGame;
     const soloPath = dbPath === ":memory:" ? dbPath : dbPath + ".solo";
     function openSoloGame() {
@@ -385,6 +394,10 @@ export function createGameServer({
           "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
         );
         const url = new URL(req.url, "http://localhost");
+        if (guests && url.pathname.startsWith("/play/api/")) {
+          await guests.forward(req, res, url.pathname.slice("/play/api/".length));
+          return;
+        }
         if (!solo && url.pathname.startsWith("/solo/api/")) {
           const playerRoutes = ["join", "state", "action", "events", "lease"];
           if (!playerRoutes.includes(url.pathname.slice(10)) || (!soloGame && !existsSync(soloPath)))
@@ -413,6 +426,23 @@ export function createGameServer({
             throw Object.assign(Error("Please slow down"), { status: 429 });
           const body = await json(req);
           ensureOpen();
+          if (guests && url.pathname === "/api/solo/start") {
+            guests.start(req, res);
+            return send(res, 200, { path: "/play" });
+          }
+          if (!solo && url.pathname === "/api/event/enroll") {
+            if (!eventJoinHash || typeof body.eventKey !== "string" || hash(body.eventKey) !== eventJoinHash)
+              throw Object.assign(Error("Open the game link from your calendar invitation."), { status: 403 });
+            if (typeof body.device !== "string" || !/^[a-f0-9-]{36}$/.test(body.device) || typeof body.name !== "string" ||
+                !body.name.trim() || body.name.trim().length > 60) throw Error("Enter your display name (1–60 characters).");
+            requireCompatibleLogin(req, "player");
+            const secret = createHmac("sha256", eventJoinHash).update(body.device).digest("base64url");
+            if (!db.prepare("SELECT 1 FROM invitations WHERE hash=?").get(hash(secret))) {
+              if (session(req)?.role === "player") throw Error("This browser is already signed in as a player.");
+              addInvitation("event-" + hash(secret).slice(0, 24), body.name.trim(), secret);
+            }
+            return send(res, 200, { token: secret });
+          }
           if (url.pathname === "/api/join") {
             if (typeof body.token !== "string")
               throw Object.assign(Error("Invitation required"), {
@@ -679,7 +709,7 @@ export function createGameServer({
         }
         const path =
           url.pathname === "/" ||
-          ["/host", "/presentation", "/solo"].includes(url.pathname)
+          ["/host", "/presentation", "/solo", "/play"].includes(url.pathname)
             ? "index.html"
             : url.pathname.slice(1);
         const full = resolve(root, "public", path);
@@ -712,6 +742,7 @@ export function createGameServer({
     });
     const timer = setInterval(() => {
       try {
+        guests?.sweep();
         engine.setConnected?.([...leases.keys()]);
         if (
           engine.state.deadline !== null &&
@@ -734,6 +765,7 @@ export function createGameServer({
       closePromise = (async () => {
         closing = true;
         if (soloGame) await soloGame.close();
+        const closingGuests = guests?.close();
         clearInterval(timer);
         if (flushTimer) {
           clearTimeout(flushTimer);
@@ -746,6 +778,7 @@ export function createGameServer({
         const drain = setTimeout(() => server.closeAllConnections(), 1000);
         try {
           await new Promise((r) => server.close(r));
+          await closingGuests;
           mutate(() => engine.cancelTrades());
           persist();
         } finally {
