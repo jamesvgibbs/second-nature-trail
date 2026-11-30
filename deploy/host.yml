@@ -4,6 +4,7 @@ Parameters:
   VpcId: {Type: 'AWS::EC2::VPC::Id'}
   SubnetId: {Type: 'AWS::EC2::Subnet::Id'}
   AllocationId: {Type: String}
+  PublicIP: {Type: String, AllowedPattern: '([0-9]{1,3}\.){3}[0-9]{1,3}', Description: Elastic IP from the address stack}
   Commit: {Type: String, AllowedPattern: '[0-9a-f]{40}'}
   Image: {Type: 'AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>', Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}
   Hostname:
@@ -17,6 +18,7 @@ Resources:
       GroupDescription: Public web traffic for the game
       VpcId: !Ref VpcId
       SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 43173, ToPort: 43173, CidrIp: 0.0.0.0/0}
         - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0}
         - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
   Host:
@@ -64,6 +66,21 @@ Resources:
           elif [[ "$name" =~ ^[a-z0-9][a-z0-9.-]+\.[a-z]{2,}$ ]]; then
             printf '%s {\n reverse_proxy 127.0.0.1:4173\n}\n' "$name" > "$file.next"
           else exit 1; fi
+          cat >> "$file.next" <<'ENTRY'
+          http://${PublicIP}:43173 {
+            redir https://${PublicIP}{uri} 308
+          }
+          https://${PublicIP} {
+            tls {
+              issuer acme {
+                profile shortlived
+              }
+            }
+            reverse_proxy 127.0.0.1:4173
+          }
+          ENTRY
+          { printf '{\n default_sni ${PublicIP}\n}\n'; cat "$file.next"; } > "$file.complete"
+          mv "$file.complete" "$file.next"
           if ! cmp -s "$file.next" "$file"; then
             mv "$file.next" "$file"
             if docker ps --format '{{.Names}}' | grep -qx trail-proxy; then docker exec trail-proxy caddy reload --config /etc/caddy/Caddyfile; fi
