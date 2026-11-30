@@ -847,17 +847,6 @@ function game() {
   renderSupplyHUD();
   if (!isPresentation) {
     const bar = $("#toolbar");
-    if (state.event.solo) {
-      const next = btn("Continue solo trail", () => {
-        const { phase, chapter } = state.event;
-        if (phase === "chapter" && !state.me.progress[chapter].complete &&
-            !window.confirm("Finish this chapter with your current score?")) return;
-        if (phase === "awards" && !window.confirm("Start a new solo trail and replace this completed run?")) return;
-        act("soloAdvance", { expectedPhase: phase, expectedChapter: chapter });
-      }, "primary");
-      next.id = "solo-advance";
-      bar.append(next);
-    }
     bar.append(
       btn("Inventory [I]", () => inventory()),
       btn("Map [M]", map),
@@ -870,6 +859,17 @@ function game() {
     const back = btn("Return to Move Day", () => sceneAvailable() ? setChapterOverview(false) : isFilterAvailable() ? setFilterOverview(false) : setMoveDayOverview(false));
     back.id = "move-day-return";
     bar.append(notes, back);
+    if (state.event.solo) {
+      const next = btn("Continue solo trail", () => {
+        const { phase, chapter } = state.event;
+        if (phase === "chapter" && !state.me.progress[chapter].complete &&
+            !window.confirm("Finish this chapter with your current score?")) return;
+        if (phase === "awards" && !window.confirm("Start a new solo trail and replace this completed run?")) return;
+        act("soloAdvance", { expectedPhase: phase, expectedChapter: chapter });
+      }, "primary");
+      next.id = "solo-advance";
+      bar.append(next);
+    }
     $("#player-name").textContent = state.me?.name || "";
     activeCanvas.addEventListener("pointerdown", (e) => {
       const r = activeCanvas.getBoundingClientRect();
@@ -2658,6 +2658,13 @@ function renderMission() {
       ["countdown", "chapter", "brag", "finale"].includes(e.pausedPhase)
         ? e.pausedPhase
         : e.phase;
+  const soloNext = $("#solo-advance");
+  if (e.solo && soloNext) {
+    const nextLabel = { draft: "Start Chapter 1", chapter: "Finish chapter",
+      brag: e.chapter === 7 ? "Enter finale" : "Start next chapter",
+      finale: "View results", awards: "Play again" };
+    soloNext.textContent = nextLabel[e.phase] || "Continue";
+  }
   $("#phase-label").textContent = (
     e.paused ? "Paused" : e.phase || "Lobby"
   ).replaceAll("_", " ");
@@ -4221,8 +4228,6 @@ function frame(now) {
           ? e.deadline - (Date.now() + serverOffset)
           : 0,
       seconds = Math.max(0, Math.ceil(remaining / 1000));
-    const soloNext = $("#solo-advance");
-    if (soloNext) soloNext.textContent = ({ draft: "Start Chapter 1", chapter: "Finish chapter", brag: e.chapter === 7 ? "Enter finale" : "Start next chapter", finale: "View results", awards: "Play again" })[e.phase] || "Continue";
     timer.textContent = e.solo ? "UNTIMED" :
       e.deadline || e.paused
         ? `${Math.floor(seconds / 60)
