@@ -337,6 +337,31 @@ export class Engine {
       }
       const apply = () => {
       switch (a.type) {
+        case "soloAdvance": {
+          assert(this.solo && p.setup, "Solo play requires a configured solo player");
+          assert(a.expectedPhase === s.phase && a.expectedChapter === c, "Your trail has moved on");
+          if (s.phase === "awards") {
+            const freshState = new Engine().state;
+            for (const key of Object.keys(freshState)) {
+              if (!["players", "actions", "audit", "requests"].includes(key)) s[key] = freshState[key];
+            }
+            delete s.players[id];
+            this.draws.clear();
+            this.addPlayer(id, p.name);
+            const fresh = this.get(id);
+            for (const key of ["setup", "character", "palette", "insects", "settings"]) fresh[key] = p[key];
+          } else if (s.phase === "draft") {
+            s.chapterOpenedAt = this.now();
+            s.participantCount = 1;
+            s.phase = "chapter";
+          } else {
+            assert(["chapter", "brag", "finale"].includes(s.phase), "This phase cannot advance");
+            s.deadline = this.now();
+            this.tick();
+            s.deadline = null;
+          }
+          break;
+        }
         case "setup": {
           assert(
             typeof a.insects === "boolean",
@@ -707,7 +732,7 @@ export class Engine {
       return c;
     }
     if (this.state.chapter === 4 && !r.complete) {
-      const round = Math.max(
+      const round = this.solo ? (r.targetRound ?? -1) + 1 : Math.max(
           0,
           Math.floor(
             ((this.state.phase === "paused"
@@ -726,7 +751,7 @@ export class Engine {
         siteHits: r.siteHits,
         hitsRequired: RULES.targetHitsPerSite,
         totalResolved: r.targetHits,
-        actionAllowedAt:
+        actionAllowedAt: this.solo ? 0 :
           this.state.chapterOpenedAt +
           round * RULES.targetRoundMs +
           RULES.targetTelegraphMs,
@@ -737,7 +762,7 @@ export class Engine {
           marked: id === marked,
         })),
         round,
-        nextRoundAt:
+        nextRoundAt: this.solo ? null :
           this.state.chapterOpenedAt + (round + 1) * RULES.targetRoundMs,
         actedThisRound: r.targetRound === round,
         step: r.step,
@@ -773,8 +798,8 @@ export class Engine {
         income,
         budget,
         due,
-        opensAt: this.state.chapterOpenedAt + r.step * RULES.budgetCycleMs,
-        dueAt: this.state.chapterOpenedAt + (r.step + 1) * RULES.budgetCycleMs,
+        opensAt: this.solo ? 0 : this.state.chapterOpenedAt + r.step * RULES.budgetCycleMs,
+        dueAt: this.solo ? null : this.state.chapterOpenedAt + (r.step + 1) * RULES.budgetCycleMs,
         retained: r.budget,
         options: [
           `Pay ${due}; save ${budget - due}`,
@@ -1097,7 +1122,7 @@ export class Engine {
             : 0,
       retained = t.budget - payment - expense;
     assert(retained >= 0, "This plan exceeds the budget");
-    const onTime = payment >= t.due && this.now() < t.dueAt;
+    const onTime = payment >= t.due && (this.solo || this.now() < t.dueAt);
     r.budget = retained;
     r.cycles.push({
       income: t.income,
@@ -1670,6 +1695,7 @@ export class Engine {
     const s = this.state;
     return {
       name: s.name,
+      ...(this.solo ? { solo: true } : {}),
       phase: s.phase,
       chapter: s.chapter,
       deadline: s.deadline,

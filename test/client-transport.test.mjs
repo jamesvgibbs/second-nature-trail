@@ -21,6 +21,7 @@ const snapshot = (version, epoch = "a", phase = "chapter", chapter = 0) => ({
 });
 function environment() {
   const c = {
+    soloBase: "",
     stream: null,
     streamGeneration: 0,
     connected: false,

@@ -23,6 +23,7 @@ export function createGameServer({
   hostTokens = process.env.HOST_TOKENS?.split(","),
   demo = process.env.DEMO === "1",
   presentationToken = process.env.PRESENTATION_TOKEN,
+  solo = false,
   secure = process.env.COOKIE_SECURE === "1",
 } = {}) {
   if (!hostTokens?.length) {
@@ -95,6 +96,7 @@ export function createGameServer({
           "INSERT INTO game VALUES(1,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state",
         )
         .run(serialized);
+    engine.solo = solo;
     if (saved) persist();
     const mutate = (fn) => {
       const before = JSON.stringify(engine.state);
@@ -269,8 +271,15 @@ export function createGameServer({
         if (!flushTimer) flushTimer = setTimeout(flush, 8);
       });
 
+    let soloGame;
+    const soloPath = dbPath === ":memory:" ? dbPath : dbPath + ".solo";
+    function openSoloGame() {
+      soloGame ??= createGameServer({ dbPath: soloPath, solo: true, hostTokens: [token(), token()], presentationToken: token(), secure, demo: false });
+      return soloGame;
+    }
     const cookie = (req) => {
-      const m = (req.headers.cookie || "").match(/(?:^|; )trail=([^;]+)/);
+      const pattern = solo ? /(?:^|; )trailSolo=([^;]+)/ : /(?:^|; )trail=([^;]+)/;
+      const m = (req.headers.cookie || "").match(pattern);
       return m ? m[1] : null;
     };
     const session = (req) => {
@@ -376,6 +385,14 @@ export function createGameServer({
           "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
         );
         const url = new URL(req.url, "http://localhost");
+        if (!solo && url.pathname.startsWith("/solo/api/")) {
+          const playerRoutes = ["join", "state", "action", "events", "lease"];
+          if (!playerRoutes.includes(url.pathname.slice(10)) || (!soloGame && !existsSync(soloPath)))
+            return send(res, 404, { error: "Open your solo invitation first." });
+          req.url = req.url.slice(5);
+          openSoloGame().server.emit("request", req, res);
+          return;
+        }
         if (req.method === "POST") {
           const origin = req.headers.origin;
           if (origin && new URL(origin).host !== req.headers.host)
@@ -406,6 +423,12 @@ export function createGameServer({
               .get(hash(body.token));
             if (!invite)
               throw Object.assign(Error("Invalid invitation"), { status: 401 });
+            if (!solo && invite.player === "solo-player-1") {
+              const game = openSoloGame();
+              if (!game.db.prepare("SELECT 1 FROM invitations WHERE hash=?").get(hash(body.token)))
+                game.addInvitation(invite.player, invite.name, body.token);
+              return send(res, 200, { soloPath: "/solo" });
+            }
             requireCompatibleLogin(req, "player");
             const old = session(req),
               existing = db
@@ -442,7 +465,7 @@ export function createGameServer({
             leases.delete(invite.player);
             res.setHeader(
               "Set-Cookie",
-              `trail=${secret}; HttpOnly; SameSite=Strict; Path=/${secure ? "; Secure" : ""}`,
+              `${solo ? "trailSolo" : "trail"}=${secret}; HttpOnly; SameSite=Strict; Path=${solo ? "/solo" : "/"}${secure ? "; Secure" : ""}`,
             );
             send(res, 200, { ok: true, playerId: invite.player });
             return;
@@ -656,7 +679,7 @@ export function createGameServer({
         }
         const path =
           url.pathname === "/" ||
-          ["/host", "/presentation"].includes(url.pathname)
+          ["/host", "/presentation", "/solo"].includes(url.pathname)
             ? "index.html"
             : url.pathname.slice(1);
         const full = resolve(root, "public", path);
@@ -710,6 +733,7 @@ export function createGameServer({
       if (closePromise) return closePromise;
       closePromise = (async () => {
         closing = true;
+        if (soloGame) await soloGame.close();
         clearInterval(timer);
         if (flushTimer) {
           clearTimeout(flushTimer);

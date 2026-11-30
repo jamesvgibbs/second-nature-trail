@@ -162,6 +162,7 @@ const defaultKeys = {
 };
 let keys = { ...defaultKeys, ...prefs.keys };
 const client = globalThis.crypto?.randomUUID?.() || null;
+const soloBase = location.pathname === "/solo" ? "/solo" : "";
 const isHost = location.pathname.startsWith("/host"),
   isPresentation = location.pathname.startsWith("/presentation");
 const esc = (s) =>
@@ -223,7 +224,7 @@ modal.addEventListener("cancel", () => {
   setTimeout(() => activeCanvas?.focus(), 0);
 });
 async function api(path, data) {
-  const r = await fetch(path, {
+  const r = await fetch(soloBase + path, {
     method: data ? "POST" : "GET",
     headers: { "Content-Type": "application/json", "X-Trail-Client": client },
     body: data ? JSON.stringify(data) : undefined,
@@ -402,7 +403,11 @@ function landing(error = "") {
 }
 async function join(token, takeover = false) {
   try {
-    await api("/api/join", { token, takeover });
+    const joined = await api("/api/join", { token, takeover });
+    if (joined?.soloPath === "/solo") {
+      location.replace("/solo?invite=" + encodeURIComponent(token));
+      return;
+    }
     history.replaceState({}, "", location.pathname);
     await loadPlayer();
   } catch (e) {
@@ -477,7 +482,7 @@ async function connect(takeover = false) {
     : `/api/events?client=${encodeURIComponent(client)}${
         takeover ? "&takeover=1" : ""
       }`;
-  const source = new EventSource(url);
+  const source = new EventSource(soloBase + url);
   stream = source;
   let bootstrapPending = true;
   const current = () => generation === streamGeneration && stream === source;
@@ -842,6 +847,17 @@ function game() {
   renderSupplyHUD();
   if (!isPresentation) {
     const bar = $("#toolbar");
+    if (state.event.solo) {
+      const next = btn("Continue solo trail", () => {
+        const { phase, chapter } = state.event;
+        if (phase === "chapter" && !state.me.progress[chapter].complete &&
+            !window.confirm("Finish this chapter with your current score?")) return;
+        if (phase === "awards" && !window.confirm("Start a new solo trail and replace this completed run?")) return;
+        act("soloAdvance", { expectedPhase: phase, expectedChapter: chapter });
+      }, "primary");
+      next.id = "solo-advance";
+      bar.append(next);
+    }
     bar.append(
       btn("Inventory [I]", () => inventory()),
       btn("Map [M]", map),
@@ -2407,7 +2423,7 @@ function updateSceneClock() {
   if (!m || m.held || m.completed) return;
   const now = Date.now() + serverOffset;
   if (clock && task?.kind === "targeting")
-    clock.textContent = m.paused
+    clock.textContent = state.event.solo ? "Take your time" : m.paused
       ? "Paused"
       : task.actedThisRound
         ? `Action recorded · next round in ${Math.max(0, Math.ceil((task.nextRoundAt - now) / 1000))}s`
@@ -2415,7 +2431,7 @@ function updateSceneClock() {
           ? `Prepare · signal in ${Math.max(0, Math.ceil((task.actionAllowedAt - now) / 1000))}s`
           : `Signal open · ${Math.max(0, Math.ceil((task.nextRoundAt - now) / 1000))}s left`;
   if (clock && task?.kind === "budget")
-    clock.textContent = m.paused
+    clock.textContent = state.event.solo ? "Take your time" : m.paused
       ? "Paused"
       : now < task.opensAt
         ? `Next cycle opens in ${Math.ceil((task.opensAt - now) / 1000)}s`
@@ -4205,7 +4221,9 @@ function frame(now) {
           ? e.deadline - (Date.now() + serverOffset)
           : 0,
       seconds = Math.max(0, Math.ceil(remaining / 1000));
-    timer.textContent =
+    const soloNext = $("#solo-advance");
+    if (soloNext) soloNext.textContent = ({ draft: "Start Chapter 1", chapter: "Finish chapter", brag: e.chapter === 7 ? "Enter finale" : "Start next chapter", finale: "View results", awards: "Play again" })[e.phase] || "Continue";
+    timer.textContent = e.solo ? "UNTIMED" :
       e.deadline || e.paused
         ? `${Math.floor(seconds / 60)
             .toString()
@@ -5156,7 +5174,7 @@ function rulesHTML(context = state) {
         ],
         [
           "Fictional payments",
-          `${r.taskPoints} points when the full amount is paid before that cycle's deadline; zero for a late or incomplete payment. The chapter ranks on-time payments first, then retained budget.`,
+          context.event?.solo ? `A full payment earns ${r.taskPoints} points. Each cycle stays open until you choose.` : `${r.taskPoints} points when the full amount is paid before that cycle's deadline; zero for a late or incomplete payment. The chapter ranks on-time payments first, then retained budget.`,
         ],
         [
           "Mistakes",
@@ -5191,7 +5209,7 @@ function rulesHTML(context = state) {
       [
         [
           "Chapter and break",
-          `${r.chapterMs / 60000} minutes of play, then ${
+          context.event?.solo ? "Choose when to start and finish each chapter. Your progress is saved between visits." : `${r.chapterMs / 60000} minutes of play, then ${
             r.breakMs / 60000
           } minutes of bragging. The opening ${
             r.countdownMs / 1000
@@ -5199,7 +5217,7 @@ function rulesHTML(context = state) {
         ],
         [
           "Target rounds",
-          `One attempt per ${
+          context.event?.solo ? "Each choice opens the next round. The signal stays until you act." : `One attempt per ${
             r.targetRoundMs / 1000
           }-second round, starting with a ${
             r.targetTelegraphMs / 1000
@@ -5207,7 +5225,7 @@ function rulesHTML(context = state) {
         ],
         [
           "Payment cycles",
-          `${r.budgetIncomes.length} cycles of ${
+          context.event?.solo ? "Payment cycles advance after you submit your choice." : `${r.budgetIncomes.length} cycles of ${
             r.budgetCycleMs / 1000
           } seconds, measured from the chapter opening. A cycle cannot be paid early. Its full payment must arrive before the deadline.`,
         ],
@@ -5661,7 +5679,7 @@ setInterval(() => {
     )
       resolveTarget();
     if ($("#round-timer"))
-      $("#round-timer").textContent = `Next round in ${Math.max(
+      $("#round-timer").textContent = state.event.solo ? "Choose when ready" : `Next round in ${Math.max(
         0,
         Math.ceil((task.nextRoundAt - Date.now() - serverOffset) / 1000),
       )}s`;
@@ -5861,7 +5879,7 @@ setInterval(() => {
   if (panel === "activity" && t?.kind === "budget" && $("#budget-clock")) {
     const now = Date.now() + serverOffset,
       waiting = now < t.opensAt;
-    $("#budget-clock").textContent = waiting
+    $("#budget-clock").textContent = state.event.solo ? "No payment deadline" : waiting
       ? `Next cycle opens in ${Math.ceil((t.opensAt - now) / 1000)}s`
       : now > t.dueAt
         ? "This cycle’s deadline has passed. A late payment is still recorded."
