@@ -107,7 +107,11 @@ test('concurrent learning score is reported as observed total without attributin
 });
 
 test('concurrent trade/resource changes are not presented as an exclusive consumption receipt', () => {
-  const f = fixture(); f.step(0); f.step(1); f.step(0);
+  const f = fixture();
+  f.step(0); // Pack the repair kit.
+  f.step(0); // The paved route always proceeds from travel to delivery.
+  f.step(0);
+  assert.equal(f.view().chapter.task.stage, 'deliver');
   const r = f.step(0, engine => { engine.get('tester').items.pop(); });
   assert.equal(r.receipt.deltaStatus, 'concurrent');
   assert.equal(r.receipt.title, 'Delivery complete');
