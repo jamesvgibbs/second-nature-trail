@@ -394,7 +394,7 @@ function windowCheck() {
 function landing(error = "") {
   const eventKey = new URLSearchParams(location.hash.slice(1)).get("event");
   const entry = eventKey
-    ? '<form class="join-form"><label for="event-name">Your name in the multiplayer event</label><div class="row"><input id="event-name" maxlength="60" required autocomplete="given-name"><button class="primary">Join multiplayer</button></div></form>'
+    ? '<form class="join-form"><label for="event-name">Enter your Slack display name or your real name</label><div class="row"><input id="event-name" maxlength="60" required autocomplete="name"><button class="primary">Join multiplayer</button></div></form>'
     : '<button id="play-solo" class="primary">Play solo</button><p class="small entry-note">Untimed. Your progress is saved for this browser.</p><form class="join-form"><label for="invite">Have a player invitation?</label><div class="row"><input id="invite" placeholder="Paste your invitation code" required autocomplete="off"><button>Join game</button></div></form>';
   app.innerHTML = `<div class="landing">${topbar()}<main class="hero"><section class="hero-copy"><div class="pill"><span class="dot"></span> 100 NEIGHBORS · ONE SHARED WORLD</div><h1>The machines<br>lost the plot.<br><span>We’ve got this.</span></h1><p>Pack your cart. Find your people. Bring a neighborhood back to life, one very human decision at a time.</p>${entry}${
     error ? `<p class="error">${esc(error)}</p>` : ""
