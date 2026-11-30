@@ -11,3 +11,11 @@ Pull requests run the Node tests. After main changes, GitHub runs the same tests
 5. Revert a bad commit on main to redeploy the previous code. EC2 storage and Docker images persist across releases; monitor disk space and retain backups separately from the instance. When terminating the machine, check EBS deletion settings first.
 
 References: [GitHub OIDC for AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) and [Systems Manager Run Command](https://docs.aws.amazon.com/systems-manager/latest/userguide/walkthrough-cli.html).
+
+## CloudFormation deployment
+
+Use address.yml for the stable public IPv4 address and pass its allocation ID to host.yml with a public subnet, its VPC and the current main commit SHA. The host bootstraps Docker, SQLite storage, event credentials and Caddy. With the default Hostname value of pending, the public endpoint serves only /health. Point a DNS A record at the Elastic IP, then set the host stack's Hostname parameter to that fully qualified name. Preserve the other stack parameters and review the change set before applying. The host polls the GameHostname tag every minute. Verify HTTPS on both /health and the game page before sharing the link.
+
+For automation, an IAM administrator must verify the GitHub OIDC provider and deploy automation-roles.yml with CAPABILITY_IAM, the provider ARN and the host instance ID. If the automation stack is in ROLLBACK_FAILED, inspect its resources and remove the failed automation stack with an IAM-authorized identity before recreating it. Attach the InstanceProfile stack output to the host, verify Systems Manager shows it online, then use the GitHubRole output for AWS_DEPLOY_ROLE_ARN and run the workflow on main.
+
+EC2, the Elastic IP and EBS incur charges. The root EBS volume is retained when the host is terminated. Restore saved game data explicitly when replacing the host.

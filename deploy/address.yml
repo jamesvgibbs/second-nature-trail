@@ -1,0 +1,14 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Stable public IPv4 address for Second Nature Trail
+Resources:
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - {Key: Project, Value: second-nature-trail}
+Outputs:
+  PublicIP:
+    Value: !Ref Address
+  AllocationId:
+    Value: !GetAtt Address.AllocationId

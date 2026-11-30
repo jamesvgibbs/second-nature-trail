@@ -1,0 +1,85 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Single production-mode Trail host with persistent SQLite and Caddy TLS
+Parameters:
+  VpcId: {Type: 'AWS::EC2::VPC::Id'}
+  SubnetId: {Type: 'AWS::EC2::Subnet::Id'}
+  AllocationId: {Type: String}
+  Commit: {Type: String, AllowedPattern: '[0-9a-f]{40}'}
+  Image: {Type: 'AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>', Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}
+  Hostname:
+    Type: String
+    Default: pending
+    AllowedPattern: 'pending|[a-z0-9][a-z0-9.-]+\.[a-z]{2,}'
+Resources:
+  Firewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Public web traffic for the game
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0}
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
+  Host:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t3.small
+      ImageId: !Ref Image
+      SubnetId: !Ref SubnetId
+      SecurityGroupIds: [!Ref Firewall]
+      MetadataOptions: {HttpTokens: required, HttpPutResponseHopLimit: 1, InstanceMetadataTags: enabled}
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: {VolumeSize: 24, VolumeType: gp3, Encrypted: true, DeleteOnTermination: false}
+      Tags:
+        - {Key: Name, Value: second-nature-trail}
+        - {Key: Project, Value: second-nature-trail}
+        - {Key: GameHostname, Value: !Ref Hostname}
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          dnf install -y docker git openssl
+          systemctl enable --now docker
+          install -dm700 /etc/second-nature-trail /var/lib/second-nature-trail
+          umask 077
+          envfile=/etc/second-nature-trail/game.env
+          if [ ! -s "$envfile" ]; then
+            printf 'HOST_TOKENS=%s,%s\nPRESENTATION_TOKEN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > "$envfile"
+          fi
+          root=/var/lib/second-nature-trail
+          git clone -q https://github.com/jamesvgibbs/second-nature-trail.git "$root/source"
+          git -C "$root/source" checkout -q --detach ${Commit}
+          bash "$root/source/deploy/ec2.sh" ${Commit}
+          curl -fsS http://127.0.0.1:4173/health
+          mkdir -p /etc/trail-proxy
+          cat >/usr/local/bin/trail-proxy-config <<'SCRIPT'
+          #!/bin/bash
+          set -eu
+          metadata=http://169.254.169.254/latest
+          token=$(curl -fsS -X PUT "$metadata/api/token" -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+          name=$(curl -fsS -H "X-aws-ec2-metadata-token: $token" "$metadata/meta-data/tags/instance/GameHostname")
+          file=/etc/trail-proxy/Caddyfile
+          if [[ "$name" == pending ]]; then
+            printf ':80 {\n handle /health {\n reverse_proxy 127.0.0.1:4173\n }\n respond 404\n}\n' > "$file.next"
+          elif [[ "$name" =~ ^[a-z0-9][a-z0-9.-]+\.[a-z]{2,}$ ]]; then
+            printf '%s {\n reverse_proxy 127.0.0.1:4173\n}\n' "$name" > "$file.next"
+          else exit 1; fi
+          if ! cmp -s "$file.next" "$file"; then
+            mv "$file.next" "$file"
+            if docker ps --format '{{.Names}}' | grep -qx trail-proxy; then docker exec trail-proxy caddy reload --config /etc/caddy/Caddyfile; fi
+          fi
+          SCRIPT
+          chmod 700 /usr/local/bin/trail-proxy-config
+          /usr/local/bin/trail-proxy-config
+          docker run -d --name trail-proxy --restart unless-stopped --network host -v /etc/trail-proxy:/etc/caddy:ro -v trail-certificates:/data caddy:2-alpine
+          printf '[Service]\nType=oneshot\nExecStart=/usr/local/bin/trail-proxy-config\n' >/etc/systemd/system/trail-proxy-config.service
+          printf '[Timer]\nOnBootSec=60s\nOnUnitActiveSec=60s\n[Install]\nWantedBy=timers.target\n' >/etc/systemd/system/trail-proxy-config.timer
+          systemctl daemon-reload
+          systemctl enable --now trail-proxy-config.timer
+  Binding:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !Ref AllocationId
+      InstanceId: !Ref Host
+Outputs:
+  InstanceId: {Value: !Ref Host}
