@@ -47,3 +47,5 @@ Jim deferred hosting on **2026-11-10**; work continues with the local game. No p
 See [acceptance evidence](docs/acceptance.md), [design decisions](docs/design.md), and [operator runbook](docs/runbook.md). Benefit copy remains provisional for later SN content review. Employee usability, lowest-spec hardware performance, real-device compatibility, representative-network behavior, and the 95-minute dress rehearsal still need real-world testing. These later checks do not leave the local implementation unfinished.
 
 Implementation reference: [Node 24 SQLite API](https://nodejs.org/download/release/v24.20.0/docs/api/sqlite.html).
+
+For automatic deployment on merges to main, see [Deploy to EC2](deploy/README.md).

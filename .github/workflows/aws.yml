@@ -1,0 +1,54 @@
+name: Test and deploy to EC2
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm test
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    concurrency:
+      group: trail-ec2-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      INSTANCE_ID: ${{ vars.AWS_INSTANCE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy tested commit and wait for the health check
+        shell: bash
+        run: |
+          set -eu
+          jq -n --arg sha "$GITHUB_SHA" --rawfile script deploy/ec2.sh \
+            '{commands:[("bash -s -- " + $sha + " <<\u0027TRAIL_DEPLOY\u0027\n" + $script + "\nTRAIL_DEPLOY")],executionTimeout:["900"]}' > "$RUNNER_TEMP/trail.json"
+          command_id=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript --parameters "file://$RUNNER_TEMP/trail.json" --timeout-seconds 120 --query Command.CommandId --output text)
+          for attempt in {1..120}; do
+            status=$(aws ssm list-command-invocations --command-id "$command_id" --instance-id "$INSTANCE_ID" --query 'CommandInvocations[0].Status' --output text)
+            case "$status" in
+              Success) exit 0 ;;
+              Pending|InProgress|Delayed|None) sleep 10 ;;
+              *) aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID"; exit 1 ;;
+            esac
+          done
+          exit 1
