@@ -1316,6 +1316,10 @@ export class Engine {
     for (const t of Object.values(this.state.trades))
       if (t.status === "pending") t.status = "cancelled";
   }
+  controlVersion() {
+    const { phase, chapter, audit } = this.state;
+    return [phase, chapter, audit.length].join("/");
+  }
   host(operatorId, a) {
     this.tick();
     return this.cached("host:" + operatorId, a, () => {
@@ -1325,6 +1329,9 @@ export class Engine {
         typeof a.reason === "string" && a.reason.trim().length > 0,
         "Operator reason required",
       );
+      if (a.expectedControl !== undefined)
+        assert(a.expectedControl === this.controlVersion(),
+          "The event changed. Review the current controls and try again.");
       switch (a.type) {
         case "lobby":
           assert(s.phase === "draft", "Lobby already opened");
@@ -1438,7 +1445,8 @@ export class Engine {
             typeof a.message === "string" && a.message.length <= 280,
             "Message must be at most 280 characters",
           );
-          s.broadcast = a.message;
+          s.broadcast = a.message.trim();
+          s.broadcastNumber = (s.broadcastNumber || 0) + 1;
           break;
         case "endScoring":
           assert(
@@ -1724,6 +1732,7 @@ export class Engine {
       rewardProjects: s.rewardProjects,
       awards: s.awards,
       broadcast: s.broadcast,
+      broadcastNumber: s.broadcastNumber || 0,
       finale: s.finale,
     };
   }
@@ -1847,6 +1856,7 @@ export class Engine {
   hostView() {
     return {
       ...this.presentation(),
+      controlVersion: this.controlVersion(),
       contentHash: this.state.contentHash,
       chapter: {
         index: this.state.chapter,

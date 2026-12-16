@@ -862,7 +862,7 @@ function game() {
     isPresentation ? "presentation" : ""
   }">${topbar(
     `<div class="row"><span id="connection" class="pill"></span><div style="text-align:right"><div class="phase-label" id="phase-label"></div><div class="timer" id="timer">--:--</div></div></div>`,
-  )}<div class="game-main"><section class="world-wrap"><div id="supply-hud" class="supply-hud"></div><div class="map-viewport"><canvas class="world" id="world" width="1200" height="800" tabindex="0" role="application" aria-label="Shared neighborhood. Move with arrow keys or WASD, or click a destination. Press E to interact. Tab reaches all menus."></canvas></div><div class="world-legend"><div class="map-label" id="map-label">BRAGGING SQUARE</div><div class="world-hint" id="world-hint">Click to walk · WASD / arrows to move · E to interact</div></div></section><aside class="mission" id="mission"></aside></div><footer class="game-footer"><div class="row" id="toolbar"></div><span class="small">One neighborhood. Everyone belongs.</span><span class="small" id="player-name"></span></footer></main>`;
+  )}<div id="host-banner" role="status" aria-atomic="true"></div><div class="game-main"><section class="world-wrap"><div id="supply-hud" class="supply-hud"></div><div class="map-viewport"><canvas class="world" id="world" width="1200" height="800" tabindex="0" role="application" aria-label="Shared neighborhood. Move with arrow keys or WASD, or click a destination. Press E to interact. Tab reaches all menus."></canvas></div><div class="world-legend"><div class="map-label" id="map-label">BRAGGING SQUARE</div><div class="world-hint" id="world-hint">Click to walk · WASD / arrows to move · E to interact</div></div></section><aside class="mission" id="mission"></aside></div><footer class="game-footer"><div class="row" id="toolbar"></div><span class="small">One neighborhood. Everyone belongs.</span><span class="small" id="player-name"></span></footer></main>`;
   activeCanvas = $("#world");
   activeCtx = activeCanvas.getContext("2d");
   if (typeof canvasObserver !== "undefined") canvasObserver?.disconnect();
@@ -953,17 +953,17 @@ function renderSupplyHUD() {
   }
   if (sceneFocused()) {
     const model=syncChapterSceneState();
-    hud.innerHTML=`<span class="hud-caption">${esc(model.title.toUpperCase())}</span><strong>${['finale','awards','closed'].includes(model.phase)?(model.ownRepair?'Your home restored':model.phase==='finale'?'Your repair awaits':'Event complete'):`${model.step}/${model.total} steps · Chapter score ${model.personalScore}`}</strong><span class="hud-safe">${model.shared.completed}/${model.shared.total} shared ${model.phase==='chapter'?'completions':'repairs'}</span>`;return;
+    hud.innerHTML=`<span class="hud-caption">${esc(model.title.toUpperCase())}</span><strong>${['finale','awards','closed'].includes(model.phase)?(model.ownRepair?'Your home restored':model.phase==='finale'?'Your repair awaits':'Event complete'):`${model.step}/${model.total} steps · Chapter score ${model.personalScore}`}</strong><span class="hud-safe">${model.shared.completed} ${model.phase==='chapter'?'finished':'repairs'} · Goal ${model.shared.total}</span>`;return;
   }
   if (isFilterFocused()) {
     const model=syncFilterState();
-    hud.innerHTML=`<span class="hud-caption">FILTER SHORTAGE · HOME VISITS</span><strong>${model.step}/6 homes helped</strong><span class="hud-safe">District: ${model.sharedRecovery.completed}/${model.sharedRecovery.total} neighbors finished</span>`;
+    hud.innerHTML=`<span class="hud-caption">FILTER SHORTAGE · HOME VISITS</span><strong>${model.step}/6 homes helped</strong><span class="hud-safe">${model.sharedRecovery.completed} finished · Goal ${model.sharedRecovery.total}</span>`;
     return;
   }
   if (isMoveDayFocused()) {
     const model = deliveryModel(state);
     const shared = moveDaySceneModel(state).sharedRecovery;
-    hud.innerHTML = `<span class="hud-caption">MOVE DAY · YOUR DELIVERY TRAIL</span><strong>${model.completedDeliveries} / ${model.totalDeliveries} deliveries</strong><span class="hud-safe">District: ${shared.completed}/${shared.total} neighbors finished</span>`;
+    hud.innerHTML = `<span class="hud-caption">MOVE DAY · YOUR DELIVERY TRAIL</span><strong>${model.completedDeliveries} / ${model.totalDeliveries} deliveries</strong><span class="hud-safe">${shared.completed} finished · Goal ${shared.total}</span>`;
     return;
   }
   const inventory = state.me.inventory || {};
@@ -1082,7 +1082,7 @@ function moveDaySidebarHTML() {
     "food",
     "cable",
   ]
-    .map((item) => `<span><b>${model.storage[item]}</b> ${item}</span>`)
+    .map((item) => `<span><b>${model.storage[item]}</b> ${item}<br>+ ${state.me.progress[0].reserve?.[item] ?? 0} reserve</span>`)
     .join(
       "",
     )}</div></section><div id="move-day-actions"></div><div id="move-day-companions" class="move-day-companions"></div></div>`;
@@ -2696,12 +2696,14 @@ function renderMission() {
     e.paused ? "Paused" : e.phase || "Lobby"
   ).replaceAll("_", " ");
   let html = "";
-  if (e.broadcast)
-    html += (isMoveDayFocused() || isFilterFocused() || sceneFocused())
-      ? `<details class="move-day-broadcast"><summary>Message from the host</summary><p>${esc(
-          e.broadcast,
-        )}</p></details>`
-      : `<div class="notice">${esc(e.broadcast)}</div>`;
+  const banner = $("#host-banner");
+  if (banner) {
+    const message = e.broadcast ? "Host · " + e.broadcast : "";
+    if (banner.textContent !== message || banner.dataset.number !== String(e.broadcastNumber)) {
+      banner.textContent = message;
+      banner.dataset.number = String(e.broadcastNumber);
+    }
+  }
   if (displayPhase === "lobby" || displayPhase === "draft") {
     html += `<span class="chapter-count">BEFORE THE ADVENTURE</span><h2>Welcome to<br>Bragging Square.</h2><p>The AI has put the neighborhood on “permanent optimization.” Meet your neighbors and get ready to put things right.</p>`;
     if (!isPresentation) {
@@ -4910,11 +4912,11 @@ function hostDashboard() {
       e.phase || "draft",
     )} ${
       e.paused ? "· paused" : ""
-    }</h2><p id="host-context" class="small">Chapter ${
+    }</h2><strong id="host-clock"></strong><p id="host-context" class="small">Chapter ${
       Number(e.chapter ?? -1) + 1
     } of 8. Control owner: ${esc(
       e.controlOwner || raw.controlOwner || "See operator log",
-    )}.</p><div class="host-actions" id="host-actions"></div><hr><form id="broadcast-form"><label>Message to all players<input id="broadcast" maxlength="200" required></label><button>Broadcast message</button></form></section><section class="card"><h2>Operator log</h2><div class="log" id="host-log">${
+    )}.</p><div class="host-actions" id="host-actions"></div><hr><p id="host-current" class="notice" role="status"></p><form id="broadcast-form"><label>Message to all players<input id="broadcast" maxlength="200" required></label><button>Broadcast message</button> <button id="clear-message" type="button">Clear message</button></form></section><section class="card"><h2>Operator log</h2><div class="log" id="host-log">${
       (raw.audit || raw.log || e.audit || [])
         .slice(-20)
         .reverse()
@@ -4940,9 +4942,8 @@ function hostDashboard() {
     ["End scoring", "endScoring"],
     ["Close event", "close"],
   ];
-  controls.forEach(([label, type]) =>
-    $("#host-actions").append(
-      btn(
+  controls.forEach(([label, type]) => {
+    const button = btn(
         label,
         () => {
           const raw = hostState.state || hostState;
@@ -4960,13 +4961,16 @@ function hostDashboard() {
                   )}" value="30" required></label>`
                 : ""
             }${
-              type === "advance"
+              type === "skip"
+                ? `<p class="error">Chapter ${e.chapter + 1} will be unranked. This removes its award, even if a winner was already announced. Use Advance to keep the result.</p>`
+                : type === "advance"
                 ? `<p class="notice">Ends this phase now. During a chapter, current results stay ranked and the chapter award settles. Use Skip chapter only for an unranked recovery.</p>`
                 : ""
             }<label>Reason<input id="host-reason" value="${esc(
               label,
             )}" required></label><div id="host-confirm"></div>`,
           );
+          $("#host-confirm").dataset.version = raw.controlVersion;
           $("#host-confirm").append(
             btn(
               `Confirm: ${label}`,
@@ -4984,6 +4988,7 @@ function hostDashboard() {
                   return;
                 close();
                 hostCommand(type, {
+                  expectedControl: raw.controlVersion,
                   reason,
                   ...(seconds === undefined ? {} : { seconds }),
                 });
@@ -4993,12 +4998,18 @@ function hostDashboard() {
           );
         },
         type === "start" ? "primary" : "",
-      ),
-    ),
-  );
+      );
+    button.dataset.control = type;
+    $("#host-actions").append(button);
+  });
   $("#broadcast-form").onsubmit = (ev) => {
     ev.preventDefault();
-    hostCommand("broadcast", { message: $("#broadcast").value });
+    const message = $("#broadcast").value.trim();
+    if (!message) return toast("Enter a message first.");
+    hostCommand("broadcast", { message });
+  };
+  $("#clear-message").onclick = () => {
+    hostCommand("broadcast", { message: "", expectedControl: (hostState.state || hostState).controlVersion });
   };
   const link = document.createElement("a");
   link.className = "button";
@@ -5815,7 +5826,37 @@ function updateHostLive() {
   const raw = hostState.state || hostState,
     e = raw.event,
     ps = raw.players || [];
-  $("#host-phase").textContent = e.phase + (e.paused ? " · paused" : "");
+  const phase = e.pausedPhase || e.phase;
+  $("#host-phase").textContent = (e.paused ? "Paused · " : "") + phase;
+  const seconds = Math.ceil(e.remainingMs / 1000);
+  $("#host-clock").textContent = e.remainingMs == null ? "" :
+    Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") + " remaining";
+  const current = $("#host-current");
+  const last = raw.audit?.findLast(a => a.type === "broadcast");
+  const receipt = last ? new Date(last.at).toLocaleTimeString() + " · " : "";
+  const status = e.broadcast ? receipt + "Sent · " + e.broadcast :
+    last ? receipt + "Message cleared" : "No active message";
+  if (current.textContent !== status) current.textContent = status;
+  $("#clear-message").disabled = !hostConnected || !e.broadcast;
+  const available = {
+    lobby: e.phase === "draft",
+    start: e.phase === "lobby",
+    cancelStart: e.phase === "countdown",
+    pause: ["countdown", "chapter", "brag", "finale"].includes(e.phase),
+    resume: e.paused,
+    shorten: seconds > 1,
+    advance: e.remainingMs != null,
+    skip: ["countdown", "chapter", "brag"].includes(phase),
+    endScoring: ["chapter", "brag"].includes(phase),
+    close: ["finale", "awards"].includes(e.phase),
+  };
+  for (const button of document.querySelectorAll("[data-control]"))
+    button.disabled = !hostConnected || !available[button.dataset.control];
+  const confirm = $("#host-confirm");
+  if (modal.open && confirm && confirm.dataset.version !== raw.controlVersion) {
+    close();
+    toast("The event changed. Review the current controls and try again.");
+  }
   $("#host-connection").textContent =
     "PRIVATE OPERATOR CONTROLS · " +
     (hostConnected ? "CONNECTED" : "RECONNECTING");

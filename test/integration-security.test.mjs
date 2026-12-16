@@ -841,3 +841,23 @@ test("cross-role login preserves the original cookie, authority, and live player
     }
   }
 });
+
+test("browser controls reject outdated tabs and stale confirmations over HTTP", async () => {
+  const app = await start();
+  try {
+    const cookie = await app.login("/api/host/login", "local-host-one");
+    const command = (type, expectedControl) => fetch(app.base + "/api/host/action", {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" },
+      body: JSON.stringify({ type, expectedControl, reason: "test", requestId: crypto.randomUUID() }),
+    });
+    const version = app.engine.controlVersion();
+    assert.equal((await command("lobby")).status, 400);
+    assert.equal((await command("lobby", version)).status, 200);
+    const stale = await command("start", version);
+    assert.equal(stale.status, 400);
+    assert.match((await stale.json()).error, /event changed/);
+    assert.equal(app.engine.state.phase, "lobby");
+    assert.equal(app.engine.state.audit.length, 1);
+  } finally { await app.close(); }
+});

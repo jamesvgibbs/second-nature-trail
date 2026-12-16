@@ -127,11 +127,18 @@ export function createGameServer({
     }
     if (!demo && hostTokens.some((t) => t.length < 32))
       throw Error("Operator tokens must have at least 32 characters.");
-    const addInvitation = (id, name, secret = token()) => {
-      if (!["draft", "lobby"].includes(engine.state.phase))
-        throw Error("Roster is frozen after event start");
+    const register = (id, name, secret, calendar = false) => {
+      const state = engine.state;
+      const phase = state.phase === "paused" ? state.pause.phase : state.phase;
+      if (!["draft", "lobby"].includes(phase)) {
+        if (!calendar) throw Error("Roster is frozen after event start");
+        if (state.snapshot || !["countdown", "chapter", "brag"].includes(phase))
+          throw Error("Scoring has ended. Follow the results on the shared screen.");
+      }
       mutate(() => {
         engine.addPlayer(id, name);
+        // Keep the original district goals so late arrivals cannot undo repairs.
+        if (state.participantCount === 0) state.participantCount = 1;
         db.prepare("INSERT OR REPLACE INTO invitations VALUES(?,?,?)").run(
           hash(secret),
           id,
@@ -140,6 +147,7 @@ export function createGameServer({
       });
       return secret;
     };
+    const addInvitation = (id, name, secret = token()) => register(id, name, secret);
     if (demo)
       for (let i = 1; i <= 20; i++)
         if (
@@ -439,7 +447,10 @@ export function createGameServer({
             const secret = createHmac("sha256", eventJoinHash).update(body.device).digest("base64url");
             if (!db.prepare("SELECT 1 FROM invitations WHERE hash=?").get(hash(secret))) {
               if (session(req)?.role === "player") throw Error("This browser is already signed in as a player.");
-              addInvitation("event-" + hash(secret).slice(0, 24), body.name.trim(), secret);
+              // Settle any elapsed scoring deadline before admitting a new player.
+              if (engine.state.deadline !== null && engine.now() >= engine.state.deadline)
+                mutate(() => engine.tick());
+              register("event-" + hash(secret).slice(0, 24), body.name.trim(), secret, true);
             }
             return send(res, 200, { token: secret });
           }
@@ -602,6 +613,10 @@ export function createGameServer({
           }
           if (url.pathname === "/api/host/action") {
             const s = requireSession(req, "host");
+            // Older open browser tabs lack the confirmation guard.
+            if (req.headers["sec-fetch-site"] && !body.expectedControl &&
+                !["broadcast", "rescue"].includes(body.type))
+              throw Error("Reload the host page before changing the event.");
             engine.setConnected?.([...leases.keys()]);
             const result = await enqueue(
               () => {

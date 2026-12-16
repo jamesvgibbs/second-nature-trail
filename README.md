@@ -28,7 +28,7 @@ npm test
 
 Choose **Play solo** for an untimed game saved for this browser. Browser cookies identify the save. Public solo players use separate worlds and do not occupy multiplayer seats. Guest saves expire after 90 days of inactivity.
 
-For calendar-based multiplayer enrollment, set `EVENT_JOIN_HASH` to the SHA-256 hex digest of a randomly generated 32-byte event code. Put `https://your-game-host/#event=CODE` in the private calendar event. While the roster is open (draft or lobby), each attendee enters a display name to claim a separate player. Reopening the event link in the same browser reuses that player. Anyone with the event link can enroll until the roster fills or the host starts the game. Organizers can also issue individual invitations using the roster tool.
+For calendar-based multiplayer enrollment, set `EVENT_JOIN_HASH` to the SHA-256 hex digest of a randomly generated 32-byte event code. Put `https://your-game-host/#event=CODE` in the private calendar event. Each attendee enters a display name to claim a separate player. Late arrivals join the current phase with previous chapters unplayed. Reopening the event link in the same browser reuses that player. Anyone with the event link can enroll until the roster fills or scoring ends. Use the same browser to reconnect. Organizers can also issue individual invitations using the roster tool.
 
 ## Event setup
 

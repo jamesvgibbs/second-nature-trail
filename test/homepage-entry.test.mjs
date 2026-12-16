@@ -48,3 +48,56 @@ test('homepage guests resume isolated saves and event attendees claim distinct m
     await rm(dir, {recursive:true, force:true});
   }
 });
+
+test('calendar entrants can join ongoing play without changing past awards or frozen results', async () => {
+  const app = createGameServer({ dbPath: ':memory:', demo: true,
+    eventJoinHash: createHash('sha256').update('calendar-key').digest('hex') });
+  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  const enroll = (device = randomUUID()) => fetch('http://127.0.0.1:' + app.server.address().port + '/api/event/enroll', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eventKey: 'calendar-key', name: 'Late arrival', device })
+  });
+  const e = app.engine;
+  const host = type => e.host('operator-1', { type, reason: 'test', requestId: randomUUID() });
+  try {
+    for (const step of ['lobby', 'start', 'advance', 'advance', 'advance']) host(step);
+    assert.equal(e.state.chapter, 1);
+    const awards = structuredClone(e.state.awards);
+    const goals = e.event().restoration;
+    const device = randomUUID();
+    const first = await (await enroll(device)).json();
+    assert.ok(first.token);
+    assert.deepEqual(await (await enroll(device)).json(), first);
+    const late = Object.values(e.state.players).find(p => p.name === 'Late arrival');
+    assert.equal(late.progress[0].complete, false);
+    assert.deepEqual(e.event().restoration, goals);
+    assert.deepEqual(e.state.awards, awards);
+    host('pause');
+    assert.equal((await enroll()).status, 200);
+    host('endScoring');
+    const frozen = structuredClone(e.state);
+    assert.equal((await enroll()).status, 400);
+    assert.deepEqual(await (await enroll(device)).json(), first);
+    assert.deepEqual(e.state, frozen);
+  } finally { await app.close(); }
+});
+
+test('calendar admission settles the final break before adding a player', async () => {
+  const app = createGameServer({ dbPath: ':memory:', demo: true,
+    eventJoinHash: createHash('sha256').update('calendar-key').digest('hex') });
+  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  try {
+    const e = app.engine;
+    const now = Date.now();
+    e.now = () => now;
+    Object.assign(e.state, { phase: 'brag', chapter: 7, deadline: now });
+    const res = await fetch('http://127.0.0.1:' + app.server.address().port + '/api/event/enroll', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ eventKey: 'calendar-key', name: 'Too late', device: randomUUID() })
+    });
+    assert.equal(res.status, 400);
+    assert.match((await res.json()).error, /Scoring has ended/);
+    assert.equal(e.state.phase, 'finale');
+    assert.equal(Object.keys(e.state.players).length, 20);
+  } finally { await app.close(); }
+});

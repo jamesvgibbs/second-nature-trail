@@ -45,6 +45,7 @@ test("operator stream refreshes counts, phase, owner and participant status with
     audit: [],
   });
   const c = {
+    modal: { open: false },
     hostProjection: reduceProjection(createProjection(), snapshot(1), {
       allowEpoch: true,
     }),

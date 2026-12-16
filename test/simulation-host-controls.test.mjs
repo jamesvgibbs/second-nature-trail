@@ -137,6 +137,7 @@ function hostUI() {
     topbar: () => "",
     toast: (message) => messages.push(message),
     btn: (textContent, onclick, className) => ({
+      dataset: {},
       textContent,
       onclick,
       className,
@@ -369,4 +370,35 @@ test('End scoring remains available from legitimately paused chapter and break c
     assert(f.engine.state.snapshot);
     assert.equal(f.engine.event().remainingMs, 240000);
   }
+});
+
+test("a chapter confirmation cannot skip the break when the clock expires", async () => {
+  const f = hostUI();
+  for (const label of ["Open lobby", "Start event", "Advance to next phase"])
+    await f.run(label);
+  f.button("#host-actions", "Advance to next phase").onclick();
+  f.advance(f.engine.event().remainingMs);
+  const before = structuredClone(f.engine.state);
+  f.button("#host-confirm", "Confirm: Advance to next phase").onclick();
+  await f.flush();
+  assert.match(f.messages.at(-1), /event changed/);
+  assert.deepEqual(f.engine.state, before);
+  assert.equal(f.engine.state.phase, "brag");
+  f.button("#host-actions", "Skip chapter").onclick();
+  assert.match(f.body.innerHTML, /removes its award/);
+});
+
+test("broadcast can be repeated and cleared, with stale clears rejected", async () => {
+  const f = hostUI();
+  const send = () => f.context.hostCommand("broadcast", { message: "Welcome!" });
+  await send();
+  const old = f.engine.controlVersion();
+  const first = f.engine.event().broadcastNumber;
+  await send();
+  assert.equal(f.engine.event().broadcastNumber, first + 1);
+  await f.context.hostCommand("broadcast", { message: "", expectedControl: old });
+  assert.equal(f.engine.event().broadcast, "Welcome!");
+  f.ids.get("#clear-message").onclick();
+  await f.flush();
+  assert.equal(f.engine.event().broadcast, "");
 });

@@ -1493,18 +1493,21 @@ dialog h2 {
 .move-day-game .topbar {
   padding-block: 5px;
 }
-.move-day-broadcast {
-  font-size: 0.72rem;
-  border-bottom: 1px solid #c4cdb4;
-  padding: 0 0 6px;
-  margin-bottom: 7px;
+#host-banner:empty { display: none; }
+#host-banner:not(:empty) {
+  background: #ffdf89;
+  color: #172f35;
+  font-weight: bold;
+  padding: 7px 18px;
+  border-bottom: 2px solid #172f35;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
-.move-day-broadcast summary {
-  cursor: pointer;
-  color: #486653;
+#host-current {
+  overflow-wrap: anywhere;
 }
-.move-day-mission .move-day-broadcast p {
-  margin-bottom: 5px;
+.game:has(#host-banner:not(:empty)) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 .move-day-mission .travel-journal {
   padding: 5px 9px;
