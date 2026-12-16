@@ -1,3 +1,4 @@
+import { mountBoard } from "/presentation-board.mjs";
 import { destinationVisit, destinationBadgeBounds } from "/destination-visits.mjs";
 import { eventSceneModel, drawEventScene } from "/event-scenes.mjs";
 import { chapterSceneModel, drawChapterScene, hitChapterHotspot, CHAPTER_SCENE_TITLES } from "/chapter-scenes.mjs";
@@ -947,6 +948,7 @@ function renderSupplyHUD() {
   if (state?.event?.archive?.finaleRecorded === false) {
     hud.innerHTML=`<span class="hud-caption">ARCHIVED RESULTS</span><strong>${(state.event.awards || state.awards || []).length} recorded awards</strong><span class="hud-safe">Finale outcome not retained</span>`;return;
   }
+  if (isPresentation && typeof presentationBoard === "function") presentationBoard(state);
   if (isPresentation || !state?.me) {
     hud.innerHTML = `<span class="hud-caption">NEIGHBORHOOD FIELD REPORT</span><span class="hud-safe">${overviewCrowd(state, { presentation: true }).total} neighbors connected · Friendly robots</span>`;
     return;
@@ -5964,6 +5966,7 @@ setInterval(() => {
         !!$("#task-confirm button").trailPending;
   }
 }, 250);
+let presentationBoard;
 async function presentation() {
   const loading = ++loadGeneration,
     generation = detachStream();
@@ -5978,6 +5981,8 @@ async function presentation() {
     safe = true;
     connect();
     game();
+    presentationBoard = mountBoard($(".game-main"), drawAvatar, esc);
+    presentationBoard(state);
   } catch (e) {
     app.innerHTML =
       topbar('<span class="pill">SAFE PRESENTATION</span>') +

@@ -152,6 +152,8 @@ test("host session opens safe display without replacing host authentication", { 
     assert.equal(display.headers.get("set-cookie"), null);
     const initial = await display.json();
     assertAudience(initial);
+    assert.deepEqual(initial.lobby, { connected: 1, ready: 0 });
+    app.engine.state.players["neighbor-1"].ready = true;
     assert.ok(initial.players.some((p) => p.id === "neighbor-1"));
 
     const stream = await fetch(app.base + "/api/events?presentation=1", {
@@ -177,6 +179,7 @@ test("host session opens safe display without replacing host authentication", { 
     };
     const opening = await nextState();
     assertAudience(opening);
+    assert.deepEqual(opening.lobby, { connected: 1, ready: 1 });
     assert.equal(opening.event.phase, "draft");
     assert.ok(opening.players.some((p) => p.id === "neighbor-1"));
 

@@ -169,7 +169,20 @@ export function createGameServer({
       projectionEpoch,
       projectionVersion: ++projectionVersion,
     });
-    const presentationView = () => project(engine.presentation());
+    const presentationView = () => {
+      const view = engine.presentation();
+      if (["draft", "lobby"].includes(view.event.phase)) {
+        // Count connections during setup too. Keep individual readiness private.
+        const ids = [...leases.keys()];
+        const byId = new Map(view.players.map(p => [p.id, p]));
+        view.players = ids.map(id => byId.get(id)).filter(Boolean);
+        view.lobby = {
+          connected: ids.length,
+          ready: ids.filter(id => engine.state.players[id]?.ready).length,
+        };
+      }
+      return project(view);
+    };
     const configurePlayer = (player, client, action) => {
       if (
         !Number.isSafeInteger(action.settingsSequence) ||

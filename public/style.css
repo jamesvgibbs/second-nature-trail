@@ -1593,3 +1593,135 @@ dialog h2 {
 .leaderboard .rank,.leaderboard .score {flex-shrink:0;}
 #host-players .player-item strong,#host-players .host-player-status{flex:1;min-width:0;overflow-wrap:anywhere}
 #host-players .player-item button{flex:none;min-height:44px}
+
+/* Meeting display. Let the board use the entire area below the clock. */
+.presentation:has(.trail-stage:not([hidden])) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.presentation:has(.trail-stage:not([hidden])):has(#host-banner:not(:empty)) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.presentation:has(.trail-stage:not([hidden])) .game-footer,
+.game-main:has(.trail-stage:not([hidden])) > :not(.trail-stage) { display: none; }
+.trail-stage:not([hidden]) {
+  grid-column: 1 / -1;
+  min-height: 0;
+  container-type: size;
+  background: #294953 url("/square.svg") center / 100% 100% no-repeat;
+  display: grid;
+  place-items: center;
+}
+.trail-sign {
+  width: 77cqw;
+  height: 90cqh;
+  padding: 2.8cqh 3cqw;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 1.6cqh;
+  text-align: center;
+  color: var(--ink);
+  background: #fff4d6;
+  border: .8cqh solid #f1bd75;
+  outline: 1.1cqh solid #70462e;
+  box-shadow: 0 2.4cqh 0 1.1cqh #1b3438;
+}
+.trail-sign h1, .trail-sign p, .trail-sign ol { margin: 0; }
+.trail-sign h1 {
+  font-size: min(5.7cqh, 3.6cqw);
+  line-height: 1.12;
+  letter-spacing: -.045em;
+}
+.trail-sign p, .trail-arrivals {
+  font: bold min(3.9cqh, 2cqw)/1.2 system-ui, sans-serif;
+}
+.trail-name {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: system-ui, sans-serif;
+}
+.trail-counts, .trail-arrivals {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.trail-counts {
+  background: #17363a;
+  color: #fff4d6;
+  padding: 3cqh 0;
+  font-size: min(5.2cqh, 3.4cqw);
+  font-weight: bold;
+}
+.trail-counts div { width: 50%; }
+.trail-counts div + div { border-left: .3cqw solid #52716b; color: var(--mint); }
+.trail-counts strong {
+  display: block;
+  font-size: min(18cqh, 10cqw);
+  line-height: 1;
+}
+.trail-arrivals { min-height: 19cqh; }
+.trail-arrivals div { min-width: 0; flex: 0 1 25%; padding: 0 .4cqw; }
+.trail-arrivals canvas { height: 13cqh; image-rendering: pixelated; }
+.trail-arrivals .trail-name { font-size: min(3.5cqh, 1.8cqw); }
+.trail-prize, .trail-sign li {
+  display: grid;
+  align-items: center;
+  gap: 1.4cqw;
+  padding: 0 1.6cqw;
+  font-weight: bold;
+}
+.trail-prize {
+  grid-template-columns: auto auto 1fr auto;
+  background: #15393b;
+  color: #ffdc82;
+  font-size: min(4.5cqh, 2.5cqw);
+  min-height: 12cqh;
+}
+.trail-prize svg { height: 8cqh; }
+.trail-prize .trail-name, .trail-prize b { font-size: min(6cqh, 3.6cqw); color: white; }
+.trail-sign ol {
+  display: grid;
+  grid-auto-rows: 1fr;
+  padding: 0;
+  height: 47cqh;
+  list-style: none;
+}
+.trail-sign li {
+  grid-template-columns: 2ch 1fr auto;
+  text-align: left;
+  font-size: min(5.5cqh, 3.5cqw);
+  line-height: 1.1;
+  border-bottom: 2px solid #bfc6aa;
+}
+.trail-sign li.trail-won { background: #ffdf89; }
+.trail-sign li b:first-child { text-align: center; color: #405955; }
+.trail-sign .trail-unranked { padding: 2cqh; background: #ffdf89; }
+.trail-stage[data-kind="awards"] .trail-sign { background: #132f36; color: #fff4d6; }
+.trail-award {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4cqh;
+  flex: 1;
+}
+.trail-award svg { height: 22cqh; }
+.trail-award h1 { color: #ffdc82; }
+.trail-award .trail-name { font-size: min(12cqh, 7cqw); line-height: 1.18; }
+.trail-award p { color: var(--mint); }
+.trail-sign nav { display: flex; justify-content: center; gap: 1.5cqw; }
+.trail-sign button { font-size: max(16px, 2.7cqh); padding: 1cqh 1.5cqw; }
+
+.trail-name.wrap-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.trail-arrivals .wrap-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

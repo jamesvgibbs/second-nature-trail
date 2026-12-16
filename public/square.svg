@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 216" preserveAspectRatio="none" shape-rendering="crispEdges">
+ <defs>
+  <g id="pine">
+   <path fill="#6d4935" d="M-2 0h4v-12h-4z"/>
+   <path fill="#214843" d="M-2-44h4v6h3v6h3v5H5v3h5v5h3v5h-3v5h-20v-5h-3v-5h3v-5h5v-3h-3v-5h3v-6h3z"/>
+   <path fill="#497365" d="M-2-44h3v11h3v5h-9v-4h2v-6h1zm0 19h4v5h4v4H-8v-4h4v-3h2z"/>
+  </g>
+  <g id="house">
+   <path fill="#385356" d="M0 0h44v-33H0z"/>
+   <path fill="#edbd7c" d="M2-2h40v-29H2z"/>
+   <path fill="#192f39" d="M-3-30v-5h5v-4h5v-4h5v-4h5v-4h10v4h5v4h5v4h5v4h5v5z"/>
+   <path fill="#a05035" d="M2-34h40v-2h-5v-4h-5v-4h-5v-4H17v4h-5v4H7v4H2z"/>
+   <path fill="#385356" d="M5-23h9v11H5zm25 0h9v11h-9zM17 0v-18h10V0z"/>
+   <path fill="#fff1a1" d="M7-21h5v7H7zm25 0h5v7h-5zm-8 11h1v2h-1z"/>
+   <path fill="#cfad7b" d="M16 0h12v4H16z"/>
+  </g>
+  <g id="star" fill="#ffdc82"><path d="M0-3h1v3h3v1H1v3H0V1h-3V0h3z"/></g>
+ </defs>
+ <path fill="#294953" d="M0 0h480v216H0z"/>
+ <path fill="#446568" d="M0 58h480v120H0z"/>
+ <path fill="#69897a" d="M0 103h480v55H0z"/>
+ <path fill="#fee8ac" d="M22 13h12v3h4v4h3v12h-3v4h-4v3H22v-3h-4v-4h-3V20h3v-4h4z"/>
+ <path fill="#294953" d="M29 11h15v23H30v-3h-4v-4h-2V17h3v-3h2z"/>
+ <use href="#star" x="8" y="46"/><use href="#star" x="51" y="32"/><use href="#star" x="452" y="42"/><use href="#star" x="469" y="16"/>
+ <path fill="#afc8ad" d="M0 63h36v4H0zm451 5h29v4h-29zm-11 7h22v2h-22z"/>
+ <path fill="#346159" d="M0 130h480v86H0z"/>
+ <use href="#pine" x="8" y="128"/><use href="#pine" x="47" y="143"/><use href="#pine" x="467" y="122"/>
+ <path fill="#54735a" d="M0 151h480v35H0z"/>
+ <path fill="#bf9969" d="M0 181h480v16H0zM20 159h10v25H20zm429-9h10v33h-10z"/>
+ <path fill="#e7cea1" d="M0 181h480v3H0z"/>
+ <use href="#house" x="3" y="159"/>
+ <use href="#house" x="432" y="150"/>
+ <use href="#pine" x="478" y="170"/><use href="#pine" x="3" y="212"/><use href="#pine" x="438" y="212"/>
+ <path fill="#83a170" d="M12 167h4v2h-4zm21 5h6v2h-6zm406-13h3v2h-3zm25 14h7v2h-7z"/>
+</svg>
